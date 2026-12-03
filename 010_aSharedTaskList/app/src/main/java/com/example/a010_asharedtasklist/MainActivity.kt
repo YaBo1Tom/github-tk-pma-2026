@@ -1,9 +1,16 @@
 package com.example.a010_asharedtasklist
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.widget.ArrayAdapter
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -17,6 +24,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var db: FirebaseFirestore
     private lateinit var adapter: TaskAdapter
+
+    // předchozí stav seznamu pro detekci změn
+    private var previousTasks: List<Task> = emptyList()
 
     private val collectionName = "tasks_2026"
 
@@ -32,6 +42,9 @@ class MainActivity : AppCompatActivity() {
         }
 
         db = Firebase.firestore
+
+        createNotificationChannel()
+        requestNotificationPermission()
 
         adapter = TaskAdapter(
             tasks = emptyList(),
@@ -92,8 +105,68 @@ class MainActivity : AppCompatActivity() {
         db.collection(collectionName)
             .addSnapshotListener { snapshots, _ ->
                 val taskList = snapshots?.toObjects(Task::class.java) ?: emptyList()
+                // Detekce nově dokončených úkolů -> notifikace
+                detectChanges(previousTasks, taskList)
+                previousTasks = taskList
+
                 // Nejvyšší priorita nahoře (řazení na klientu – staré dokumenty bez pole priority se neztratí)
                 adapter.submitList(taskList.sortedByDescending { it.priority })
             }
+    }
+
+    // Notifikační kanál existuje až od Androidu O (API 26)
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                "tasks_channel",
+                "Task Notifications",
+                NotificationManager.IMPORTANCE_DEFAULT
+            )
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    // Od Androidu 13 (API 33) je nutné povolení pro notifikace
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ActivityCompat.checkSelfPermission(
+                this, android.Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            ActivityCompat.requestPermissions(
+                this, arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1001
+            )
+        }
+    }
+
+    private fun showNotification(title: String, message: String) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ActivityCompat.checkSelfPermission(
+                this, android.Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        val builder = NotificationCompat.Builder(this, "tasks_channel")
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(title)
+            .setContentText(message)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+
+        NotificationManagerCompat.from(this)
+            .notify(System.currentTimeMillis().toInt(), builder.build())
+    }
+
+    // Porovná starý a nový seznam a zjistí, zda byl některý úkol nově dokončen
+    private fun detectChanges(oldList: List<Task>, newList: List<Task>) {
+        newList.forEach { newTask ->
+            val oldTask = oldList.find { it.title == newTask.title }
+            if (oldTask != null && !oldTask.completed && newTask.completed) {
+                showNotification(
+                    "Úkol dokončen",
+                    "Úkol „${newTask.title}“ byl označen jako hotový."
+                )
+            }
+        }
     }
 }
