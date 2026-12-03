@@ -1,6 +1,7 @@
 package com.example.a010_asharedtasklist
 
 import android.os.Bundle
+import android.widget.ArrayAdapter
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
@@ -40,10 +41,15 @@ class MainActivity : AppCompatActivity() {
         binding.recyclerViewTasks.adapter = adapter
         binding.recyclerViewTasks.layoutManager = LinearLayoutManager(this)
 
+        binding.spinnerPriority.adapter = ArrayAdapter.createFromResource(
+            this, R.array.priorities, android.R.layout.simple_spinner_dropdown_item
+        )
+        binding.spinnerPriority.setSelection(1) // výchozí: střední
+
         binding.buttonAdd.setOnClickListener {
             val title = binding.inputTask.text.toString().trim()
             if (title.isNotEmpty()) {
-                addTask(title)
+                addTask(title, binding.spinnerPriority.selectedItemPosition + 1)
                 binding.inputTask.text.clear()
             }
         }
@@ -52,8 +58,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     // CREATE
-    private fun addTask(title: String) {
-        db.collection(collectionName).add(Task(title = title, completed = false))
+    private fun addTask(title: String, priority: Int) {
+        db.collection(collectionName).add(Task(title = title, completed = false, priority = priority))
     }
 
     // UPDATE – změní "completed" u všech dokumentů se stejným title
@@ -86,7 +92,8 @@ class MainActivity : AppCompatActivity() {
         db.collection(collectionName)
             .addSnapshotListener { snapshots, _ ->
                 val taskList = snapshots?.toObjects(Task::class.java) ?: emptyList()
-                adapter.submitList(taskList)
+                // Nejvyšší priorita nahoře (řazení na klientu – staré dokumenty bez pole priority se neztratí)
+                adapter.submitList(taskList.sortedByDescending { it.priority })
             }
     }
 }

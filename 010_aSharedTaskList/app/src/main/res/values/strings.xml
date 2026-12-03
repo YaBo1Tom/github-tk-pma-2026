@@ -1,3 +1,8 @@
 <resources>
     <string name="app_name">010_aSharedTaskList</string>
+    <string-array name="priorities">
+        <item>Nízká priorita</item>
+        <item>Střední priorita</item>
+        <item>Vysoká priorita</item>
+    </string-array>
 </resources>

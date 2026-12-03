@@ -25,6 +25,15 @@ class TaskAdapter(
 
         holder.binding.textTitle.text = task.title
 
+        // Priorita – text a barva
+        val (label, color) = when (task.priority) {
+            1 -> "NÍZKÁ" to 0xFF2E7D32.toInt()
+            3 -> "VYSOKÁ" to 0xFFC62828.toInt()
+            else -> "STŘEDNÍ" to 0xFFEF6C00.toInt()
+        }
+        holder.binding.textPriority.text = label
+        holder.binding.textPriority.setTextColor(color)
+
         // Odpojíme starý listener, aby se nespustil při programové změně
         holder.binding.checkCompleted.setOnCheckedChangeListener(null)
         holder.binding.checkCompleted.isChecked = task.completed
